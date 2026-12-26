@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101018">
+  <meta name="description" content="Find karaoke videos, build a song queue, and sing along.">
+  <title>Kanta — Videoke Night</title>
+  <link rel="icon" type="image/png" sizes="512x512" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/favicon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#" aria-label="Kanta home">
+        <img class="brand-mark" src="/mic-logo.png" alt="">
+        <span>KANTA<span class="brand-dot">.</span></span>
+      </a>
+
+      <nav class="primary-nav">
+        <button class="nav-item active" data-view="home" aria-label="Home" title="Home"><i data-lucide="house"></i><span>Home</span></button>
+        <button class="nav-item" data-view="latest" aria-label="Latest uploads" title="Latest uploads"><i data-lucide="clock-3"></i><span>Latest uploads</span></button>
+        <button class="nav-item" data-view="favorites" aria-label="Favorites" title="Favorites"><i data-lucide="heart"></i><span>Favorites</span></button>
+        <button class="nav-item" data-view="library" aria-label="Song library" title="Song library"><i data-lucide="library"></i><span>Song library</span></button>
+      </nav>
+
+      <nav class="genre-nav">
+        <button class="genre-item" data-query="OPM karaoke" aria-label="OPM" title="OPM"><i data-lucide="music-2"></i><span>OPM</span></button>
+        <button class="genre-item" data-query="Love song karaoke" aria-label="Love Songs" title="Love Songs"><i data-lucide="heart"></i><span>Love Songs</span></button>
+        <button class="genre-item" data-query="Karaoke classics" aria-label="Classics" title="Classics"><i data-lucide="disc-3"></i><span>Classics</span></button>
+        <button class="genre-item" data-query="Pop karaoke" aria-label="Pop" title="Pop"><i data-lucide="sparkles"></i><span>Pop</span></button>
+        <button class="genre-item" data-query="Rock karaoke" aria-label="Rock" title="Rock"><i data-lucide="audio-lines"></i><span>Rock</span></button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="api-status" aria-live="polite"><span class="status-dot"></span><span id="apiStatus">Checking song library...</span></div>
+        <button class="settings-button" id="openSettings" aria-label="Search status" title="Search status"><i data-lucide="settings"></i><span>Search status</span></button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="mobile-brand"><img class="brand-mark" src="/mic-logo.png" alt="">KANTA<span class="brand-dot">.</span></div>
+        <form class="search-form" id="searchForm" role="search">
+          <i class="search-icon" data-lucide="search" aria-hidden="true"></i>
+          <input id="searchInput" type="search" placeholder="Search songs, artists, or lyrics..." autocomplete="off" aria-label="Search songs">
+          <button type="submit" class="search-submit" aria-label="Search"><i data-lucide="arrow-right"></i></button>
+        </form>
+        <div class="search-quota" id="searchQuota" role="status" aria-label="YouTube searches remaining today">
+          <i data-lucide="activity" aria-hidden="true"></i>
+          <span class="search-quota-label">App YT left</span>
+          <strong id="searchQuotaCount">--/--</strong>
+        </div>
+        <div class="top-actions">
+          <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode" title="Switch to light mode">
+            <span class="theme-icon theme-sun"><i data-lucide="sun" aria-hidden="true"></i></span>
+            <span class="theme-icon theme-moon"><i data-lucide="moon" aria-hidden="true"></i></span>
+            <span class="theme-knob"></span>
+          </button>
+          <button class="top-settings" id="topSettings" aria-label="Open search status" title="Search status"><i data-lucide="settings"></i></button>
+        </div>
+      </header>
+
+      <section class="hero" aria-labelledby="heroTitle">
+        <div class="hero-copy">
+          <h1 id="heroTitle">Your turn.<br><span>Make it your moment.</span></h1>
+          <p>Pick a song and make it a karaoke night.</p>
+          <button class="hero-button" id="heroSearch"><i data-lucide="mic-2"></i><span>Find a song</span><i data-lucide="arrow-up-right"></i></button>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="art-glow"></div><div class="art-ring ring-one"></div><div class="art-ring ring-two"></div>
+          <div class="mic-shadow"></div>
+          <div class="microphone"><div class="mic-head"><i></i><i></i><i></i><i></i><i></i></div><div class="mic-neck"></div><div class="mic-body"><span></span></div><div class="mic-base"></div></div>
+        </div>
+        <div class="hero-grain"></div>
+      </section>
+
+      <div class="content-heading">
+        <div>
+          <h2 id="sectionTitle">What would you like to sing?</h2>
+        </div>
+        <button class="text-button" id="latestButton"><i data-lucide="clock-3"></i><span>Latest uploads</span></button>
+      </div>
+
+      <div class="chips" aria-label="Quick searches">
+        <button class="chip selected" data-query="OPM karaoke"><i data-lucide="music-2"></i><span>OPM Hits</span></button>
+        <button class="chip" data-query="90s karaoke songs"><i data-lucide="disc-3"></i><span>90s Throwback</span></button>
+        <button class="chip" data-query="Duet karaoke songs"><i data-lucide="users-round"></i><span>Duet</span></button>
+        <button class="chip" data-query="easy karaoke songs"><i data-lucide="sun"></i><span>Easy to sing</span></button>
+      </div>
+
+      <section class="results-section" aria-live="polite">
+        <div class="results-meta">
+          <span id="resultCount"></span>
+          <div class="search-tools">
+            <span class="search-notice" id="searchNotice" role="status"></span>
+            <button class="search-youtube-button hidden" id="searchYoutubeButton" type="button">Search YouTube</button>
+          </div>
+        </div>
+        <div class="song-grid" id="songGrid"></div>
+        <div class="search-pagination hidden" id="searchPagination">
+          <button class="search-page-button" id="previousSearchPage" type="button" disabled>Previous</button>
+          <span class="search-page-label" id="searchPageLabel" aria-live="polite">Page 1</span>
+          <button class="search-page-button" id="nextSearchPage" type="button">Next</button>
+        </div>
+        <div class="library-pagination hidden" id="libraryPagination"><button class="library-load-more" id="libraryLoadMore" type="button">Load more songs</button></div>
+        <div class="empty-state" id="emptyState">
+          <div class="empty-icon"><i data-lucide="music-2"></i></div>
+          <h3 id="emptyTitle">Find your next song</h3>
+          <p id="emptyDescription">Search YouTube for karaoke videos and build your queue.</p>
+          <button class="outline-button" id="emptyAction">Check search status <i data-lucide="arrow-right"></i></button>
+        </div>
+        <div class="loading-state hidden" id="loadingState"><span class="loader"></span><span id="loadingMessage">Searching YouTube...</span></div>
+      </section>
+
+      <footer class="main-footer">
+        <span class="footer-credit">
+          <span class="footer-copyright">&copy; <span id="copyrightYear"></span> KANTA</span>
+          <span class="footer-credit-divider" aria-hidden="true">·</span>
+          <span>Developed by Alexis Nazareno</span>
+        </span>
+        <span class="footer-legal">Videos by YouTube · <a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">Terms</a></span>
+      </footer>
+    </main>
+
+    <aside class="queue-panel" aria-label="Queue and current song">
+      <div class="queue-heading">
+        <div class="queue-title"><h2>Queue <span id="queueCount">0</span></h2></div>
+        <div class="queue-header-actions">
+          <button class="queue-drawer-toggle" id="queueDrawerToggle" type="button" aria-label="Open queue" aria-expanded="false" aria-controls="queueList"><i data-lucide="chevrons-up"></i></button>
+          <button class="icon-button" id="clearQueue" type="button" title="Clear queue" aria-label="Clear queue"><i data-lucide="trash-2"></i></button>
+        </div>
+      </div>
+      <div class="queue-now">
+        <div class="queue-now-top"><i class="playing-indicator" data-lucide="audio-lines" aria-hidden="true"></i><span id="queueNowLabel">Ready to sing</span></div>
+        <div class="player-frame" id="playerFrame">
+          <div class="player-placeholder"><div class="play-mark"><i data-lucide="play"></i></div><span>Select a song to start</span></div>
+        </div>
+        <div class="now-song" id="nowSong"><strong>Nothing playing</strong><span>Choose a song or start your queue.</span></div>
+        <button class="start-queue hidden" id="startQueue" type="button"><i data-lucide="circle-play"></i><span>Start queue</span></button>
+      </div>
+      <div class="queue-list-heading"><span>Up next</span><button id="shuffleButton" class="shuffle-button" title="Shuffle queue"><i data-lucide="shuffle"></i><span>Shuffle</span></button></div>
+      <div class="queue-list" id="queueList" role="list"><div class="queue-empty"><i data-lucide="list-music"></i><strong>Your queue is empty</strong><span>Add songs from search results to get started.</span></div></div>
+    </aside>
+  </div>
+
+  <dialog class="settings-dialog clear-queue-dialog" id="clearQueueDialog" aria-labelledby="clearQueueTitle" aria-describedby="clearQueueDescription clearQueueNote">
+    <form method="dialog" class="dialog-close-row"><button class="icon-button" type="submit" aria-label="Close confirmation"><i data-lucide="x"></i></button></form>
+    <div class="settings-dialog-heading clear-queue-heading">
+      <div class="clear-queue-icon"><i data-lucide="trash-2" aria-hidden="true"></i></div>
+      <h2 id="clearQueueTitle">Clear your whole queue?</h2>
+    </div>
+    <p id="clearQueueDescription">Remove <strong id="clearQueueSongCount">0 queued songs</strong> from Up next?</p>
+    <div class="clear-queue-note" id="clearQueueNote"><i data-lucide="list-music" aria-hidden="true"></i><span>Your last-played song and song library will stay untouched.</span></div>
+    <div class="dialog-actions clear-queue-actions">
+        <button class="clear-queue-cancel" id="cancelClearQueue" type="button">Keep queue</button>
+        <button class="clear-queue-confirm" id="confirmClearQueue" type="button"><i data-lucide="trash-2" aria-hidden="true"></i><span>Delete all</span></button>
+    </div>
+  </dialog>
+
+  <dialog class="settings-dialog" id="settingsDialog">
+    <form method="dialog" class="dialog-close-row"><button class="icon-button" aria-label="Close"><i data-lucide="x"></i></button></form>
+    <div class="settings-dialog-heading">
+      <div class="dialog-icon"><img src="/favicon.png" alt=""></div>
+      <h2>Song Search Status</h2>
+    </div>
+    <p>Check online song search availability. Your saved library is still available if search is offline.</p>
+    <div class="server-status" id="serverStatus" role="status">Checking song search availability...</div>
+    <div class="dialog-actions"><button type="button" class="save-key" id="checkServer"><i data-lucide="refresh-cw" aria-hidden="true"></i><span>Refresh status</span></button></div>
+  </dialog>
+  <dialog class="karaoke-dialog" id="karaokeDialog" aria-label="Karaoke player">
+    <header class="karaoke-header">
+      <div class="karaoke-brand"><img class="brand-mark" src="/mic-logo.png" alt="">KANTA<span class="brand-dot">.</span></div>
+      <div class="karaoke-header-song"><span id="karaokeSongTitle">Now playing</span><small id="karaokeSongChannel"></small></div>
+      <div class="karaoke-header-actions"><button class="icon-button" id="fullscreenKaraoke" type="button" title="Full screen" aria-label="Enter full screen" aria-pressed="false"><i data-lucide="maximize" aria-hidden="true"></i></button><button class="icon-button close-karaoke" id="closeKaraoke" type="button" title="Close karaoke" aria-label="Close karaoke"><i data-lucide="x" aria-hidden="true"></i></button></div>
+    </header>
+    <div class="karaoke-stage">
+      <div class="karaoke-screen" id="karaokePlayerMount"></div>
+      <aside class="lyrics-guide" aria-label="Lyrics help and upcoming songs">
+        <div class="lyrics-live"><span class="lyrics-live-dot"></span><i data-lucide="audio-lines"></i><span>LIVE KARAOKE</span></div>
+      <h2>Follow the lyrics</h2>
+        <p>Most karaoke videos include lyrics. Turn on <strong>CC</strong> in the YouTube player if captions are available.</p>
+        <div class="cc-hint"><i data-lucide="captions"></i><span>If captions are unavailable, follow the lyrics shown in the video.</span></div>
+        <section class="karaoke-next-section" aria-label="Songs playing next">
+          <div class="karaoke-next-heading">
+            <span><i data-lucide="list-music" aria-hidden="true"></i> Up next</span>
+            <small id="karaokeQueueCount">0 queued</small>
+          </div>
+          <div class="karaoke-next-list" id="karaokeQueuePreview" aria-live="polite"></div>
+        </section>
+      </aside>
+    </div>
+    <footer class="karaoke-footer"><span><i data-lucide="audio-lines"></i> Sing along</span><span>Use the expand button for full screen</span></footer>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="app.js?v=active-genre-migration"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "kanta-videoke",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A local karaoke web app powered by YouTube Data API v3",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0"
+  },
+  "engines": {
+    "node": ">=22.9"
+  }
+}
