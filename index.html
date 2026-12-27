@@ -5,18 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101018">
   <meta name="description" content="Find karaoke videos, build a song queue, and sing along.">
-  <title>Kanta — Videoke Night</title>
+  <title>Kanta | Sing Your Moment</title>
   <link rel="icon" type="image/png" sizes="512x512" href="/favicon.png">
   <link rel="apple-touch-icon" href="/favicon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="app-shell">
-    <aside class="sidebar" aria-label="Main navigation">
-      <a class="brand" href="#" aria-label="Kanta home">
-        <img class="brand-mark" src="/mic-logo.png" alt="">
-        <span>KANTA<span class="brand-dot">.</span></span>
-      </a>
+    <aside class="sidebar" id="mainNavigation" aria-label="Main navigation">
+      <div class="mobile-drawer-heading">
+        <a class="brand" href="#" aria-label="Kanta home">
+          <img class="brand-mark" src="/mic-logo.png" alt="">
+          <span>KANTA<span class="brand-dot">.</span></span>
+        </a>
+        <button class="mobile-drawer-close" id="mobileDrawerClose" type="button" aria-label="Close navigation menu"><i data-lucide="x"></i></button>
+      </div>
 
       <nav class="primary-nav">
         <button class="nav-item active" data-view="home" aria-label="Home" title="Home"><i data-lucide="house"></i><span>Home</span></button>
@@ -25,6 +28,7 @@
         <button class="nav-item" data-view="library" aria-label="Song library" title="Song library"><i data-lucide="library"></i><span>Song library</span></button>
       </nav>
 
+      <div class="side-label mobile-genre-label">EXPLORE BY GENRE</div>
       <nav class="genre-nav">
         <button class="genre-item" data-query="OPM karaoke" aria-label="OPM" title="OPM"><i data-lucide="music-2"></i><span>OPM</span></button>
         <button class="genre-item" data-query="Love song karaoke" aria-label="Love Songs" title="Love Songs"><i data-lucide="heart"></i><span>Love Songs</span></button>
@@ -38,18 +42,21 @@
         <button class="settings-button" id="openSettings" aria-label="Search status" title="Search status"><i data-lucide="settings"></i><span>Search status</span></button>
       </div>
     </aside>
+    <button class="mobile-drawer-backdrop" id="mobileDrawerBackdrop" type="button" aria-label="Close navigation menu" hidden></button>
 
     <main class="main-content">
       <header class="topbar">
-        <div class="mobile-brand"><img class="brand-mark" src="/mic-logo.png" alt="">KANTA<span class="brand-dot">.</span></div>
+        <div class="mobile-brand-row">
+          <button class="mobile-menu-toggle" id="mobileMenuToggle" type="button" aria-label="Open navigation menu" aria-controls="mainNavigation" aria-expanded="false"><i data-lucide="menu"></i></button>
+          <div class="mobile-brand"><img class="brand-mark" src="/mic-logo.png" alt="">KANTA<span class="brand-dot">.</span></div>
+        </div>
         <form class="search-form" id="searchForm" role="search">
           <i class="search-icon" data-lucide="search" aria-hidden="true"></i>
           <input id="searchInput" type="search" placeholder="Search songs, artists, or lyrics..." autocomplete="off" aria-label="Search songs">
           <button type="submit" class="search-submit" aria-label="Search"><i data-lucide="arrow-right"></i></button>
         </form>
-        <div class="search-quota" id="searchQuota" role="status" aria-label="YouTube searches remaining today">
-          <i data-lucide="activity" aria-hidden="true"></i>
-          <span class="search-quota-label">App YT left</span>
+        <div class="search-quota is-loading" id="searchQuota" role="status" aria-label="Loading remaining YouTube searches">
+          <span class="search-quota-icon" aria-hidden="true"><i data-lucide="activity"></i></span>
           <strong id="searchQuotaCount">--/--</strong>
         </div>
         <div class="top-actions">
@@ -64,14 +71,14 @@
 
       <section class="hero" aria-labelledby="heroTitle">
         <div class="hero-copy">
+          <span class="hero-kicker"><span class="hero-kicker-dot"></span> THE KANTA STAGE</span>
           <h1 id="heroTitle">Your turn.<br><span>Make it your moment.</span></h1>
           <p>Pick a song and make it a karaoke night.</p>
           <button class="hero-button" id="heroSearch"><i data-lucide="mic-2"></i><span>Find a song</span><i data-lucide="arrow-up-right"></i></button>
         </div>
         <div class="hero-art" aria-hidden="true">
-          <div class="art-glow"></div><div class="art-ring ring-one"></div><div class="art-ring ring-two"></div>
-          <div class="mic-shadow"></div>
-          <div class="microphone"><div class="mic-head"><i></i><i></i><i></i><i></i><i></i></div><div class="mic-neck"></div><div class="mic-body"><span></span></div><div class="mic-base"></div></div>
+          <div class="hero-art-glow"></div>
+          <img class="hero-party-gif" src="/happy-party.gif" alt="" decoding="async" fetchpriority="high">
         </div>
         <div class="hero-grain"></div>
       </section>
@@ -159,15 +166,42 @@
     </div>
   </dialog>
 
-  <dialog class="settings-dialog" id="settingsDialog">
+  <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="searchStatusTitle">
     <form method="dialog" class="dialog-close-row"><button class="icon-button" aria-label="Close"><i data-lucide="x"></i></button></form>
     <div class="settings-dialog-heading">
       <div class="dialog-icon"><img src="/favicon.png" alt=""></div>
-      <h2>Song Search Status</h2>
+      <h2 id="searchStatusTitle">Song Search Status</h2>
     </div>
     <p>Check online song search availability. Your saved library is still available if search is offline.</p>
     <div class="server-status" id="serverStatus" role="status">Checking song search availability...</div>
     <div class="dialog-actions"><button type="button" class="save-key" id="checkServer"><i data-lucide="refresh-cw" aria-hidden="true"></i><span>Refresh status</span></button></div>
+    <section class="database-reset-section" aria-labelledby="databaseResetSectionTitle">
+      <h3 id="databaseResetSectionTitle">Danger zone</h3>
+      <p>Clear KANTA's saved songs, search cache, playback flags, and tracked usage from the connected database.</p>
+      <div class="database-reset-controls">
+        <span id="databaseResetAvailability" role="status" aria-live="polite">Checking reset configuration...</span>
+        <button class="database-reset-trigger" id="openDatabaseReset" type="button" disabled><i data-lucide="trash-2" aria-hidden="true"></i><span>Reset database</span></button>
+      </div>
+    </section>
+  </dialog>
+  <dialog class="settings-dialog database-reset-dialog" id="databaseResetDialog" aria-labelledby="databaseResetTitle" aria-describedby="databaseResetWarning">
+    <form method="dialog" class="dialog-close-row"><button class="icon-button" aria-label="Close"><i data-lucide="x"></i></button></form>
+    <div class="settings-dialog-heading">
+      <div class="dialog-icon database-reset-icon"><i data-lucide="triangle-alert" aria-hidden="true"></i></div>
+      <h2 id="databaseResetTitle">Reset KANTA database?</h2>
+    </div>
+    <p id="databaseResetWarning">This permanently clears all KANTA saved songs, search results, playback flags, and tracked YouTube usage. The database tables remain in place. Google quota and songs saved in your browser are not changed.</p>
+    <form class="database-reset-form" id="databaseResetForm">
+      <label for="databaseResetPassword">Admin password</label>
+      <input class="database-reset-input" id="databaseResetPassword" type="password" autocomplete="off" maxlength="256" required>
+      <label for="databaseResetConfirmation">Type RESET to confirm</label>
+      <input class="database-reset-input" id="databaseResetConfirmation" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="5" pattern="RESET" title="Type RESET to confirm." required>
+      <p class="database-reset-message" id="databaseResetMessage" role="status" aria-live="polite"></p>
+      <div class="database-reset-actions">
+        <button class="clear-queue-cancel" id="cancelDatabaseReset" type="button">Cancel</button>
+        <button class="clear-queue-confirm" id="confirmDatabaseReset" type="submit" disabled><i data-lucide="trash-2" aria-hidden="true"></i><span>Delete all data</span></button>
+      </div>
+    </form>
   </dialog>
   <dialog class="karaoke-dialog" id="karaokeDialog" aria-label="Karaoke player">
     <header class="karaoke-header">

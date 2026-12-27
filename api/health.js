@@ -1,4 +1,4 @@
-const { getDatabase, getQuotaBlockedUntil, pruneExpiredData } = require('../lib/song-cache');
+const { getDatabase, getQuotaBlockedUntil } = require('../lib/song-cache');
 
 function sendJson(response, statusCode, data) {
   response.writeHead(statusCode, {
@@ -17,7 +17,6 @@ module.exports = async function healthHandler(request, response) {
 
   try {
     const database = await getDatabase();
-    await pruneExpiredData(database);
     const youtubeConfigured = Boolean(process.env.YOUTUBE_API_KEY?.trim());
     const quotaBlocked = Boolean(await getQuotaBlockedUntil(database));
     sendJson(response, 200, {

@@ -7,6 +7,7 @@ const searchHandler = require('./api/search');
 const usageHandler = require('./api/usage');
 const songRefreshHandler = require('./api/refresh-songs');
 const playbackErrorHandler = require('./api/playback-error');
+const databaseResetHandler = require('./api/reset-database');
 const { getDatabase } = require('./lib/song-cache');
 const { refreshSongs } = require('./lib/song-refresh');
 
@@ -19,6 +20,7 @@ const FILES = new Map([
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/favicon.png', ['favicon.png', 'image/png']],
   ['/mic-logo.png', ['mic-logo.png', 'image/png']],
+  ['/happy-party.gif', ['happy-party.gif', 'image/gif']],
 ]);
 
 function sendJson(response, statusCode, data) {
@@ -60,6 +62,10 @@ const server = http.createServer((request, response) => {
   }
   if (requestUrl.pathname === '/api/playback-error') {
     playbackErrorHandler(request, response);
+    return;
+  }
+  if (requestUrl.pathname === '/api/reset-database') {
+    databaseResetHandler(request, response);
     return;
   }
 

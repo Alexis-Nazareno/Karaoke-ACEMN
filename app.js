@@ -116,6 +116,10 @@ function escapeHTML(value = '') {
   })[character]);
 }
 
+function decodeHtmlEntities(value = '') {
+  return new DOMParser().parseFromString(String(value), 'text/html').body.textContent || '';
+}
+
 function applyTheme(theme, persist = true) {
   const normalizedTheme = theme === 'light' ? 'light' : 'dark';
   document.documentElement.dataset.theme = normalizedTheme;
@@ -199,24 +203,46 @@ async function updateSearchQuotaStatus() {
     if (!response.ok) {
       throw new Error(usage?.error?.message || `Server returned ${response.status}`);
     }
+    const used = Number(usage.used);
     const remaining = Number(usage.remaining);
     const limit = Number(usage.limit);
-    if (!Number.isSafeInteger(remaining) || !Number.isSafeInteger(limit) || limit < 1) {
+    if (!Number.isSafeInteger(used)
+      || used < 0
+      || !Number.isSafeInteger(remaining)
+      || remaining < 0
+      || !Number.isSafeInteger(limit)
+      || limit < 1
+      || remaining > limit
+      || typeof usage.quotaBlocked !== 'boolean'
+      || remaining !== (usage.quotaBlocked ? 0 : Math.max(0, limit - used))
+      || usage.trackingScope !== 'app') {
       throw new Error('The server returned invalid search usage.');
     }
 
-    count.textContent = `${remaining}/${limit}`;
-    indicator.setAttribute('aria-label', `${remaining} of ${limit} YouTube searches remaining for KANTA today (app-only estimate)`);
-    indicator.title = `KANTA has used ${usage.used} of ${limit} online song searches today. This estimate only counts searches made through KANTA and resets at midnight Pacific Time.`;
+    const countText = `${remaining}/${limit}`;
+    if (count.textContent !== countText) {
+      count.textContent = countText;
+      indicator.classList.remove('quota-updated');
+      requestAnimationFrame(() => indicator.classList.add('quota-updated'));
+    }
+    indicator.setAttribute(
+      'aria-label',
+      usage.quotaBlocked
+        ? `KANTA online search is paused because Google reported quota exhaustion. KANTA has tracked ${used} of its ${limit} daily search calls; other apps are not included.`
+        : `${remaining} searches remaining. This is KANTA's tracked YouTube API call allowance, not the total Google Cloud project quota.`,
+    );
+    indicator.title = usage.quotaBlocked
+      ? `Google has blocked KANTA online search because of quota exhaustion. KANTA has tracked ${used} of its ${limit} daily search.list calls. Other apps using the same Google Cloud project are not included. Resets at midnight Pacific Time.`
+      : `${used} of ${limit} KANTA search.list calls have been tracked; ${remaining} remain. Each newly fetched YouTube results page reserves one call; cached and library results use none. This does not include other apps using the Google Cloud project. Resets at midnight Pacific Time.`;
     indicator.classList.toggle('is-low', remaining > 0 && remaining <= Math.ceil(limit * 0.2));
     indicator.classList.toggle('is-exhausted', remaining === 0);
-    indicator.classList.remove('is-unavailable');
+    indicator.classList.remove('is-unavailable', 'is-loading');
   } catch (error) {
     console.error('Could not load YouTube search usage:', error);
     count.textContent = '--/--';
     indicator.setAttribute('aria-label', 'YouTube search usage unavailable');
-    indicator.title = 'Could not load YouTube search usage. This estimate only tracks calls made by KANTA.';
-    indicator.classList.remove('is-low', 'is-exhausted');
+    indicator.title = 'Could not load KANTA-tracked search usage.';
+    indicator.classList.remove('is-low', 'is-exhausted', 'is-loading');
     indicator.classList.add('is-unavailable');
   }
 }
@@ -365,8 +391,8 @@ function showToast(message) {
 function mapVideo(item) {
   return {
     id: item.id.videoId,
-    title: item.snippet.title,
-    channel: item.snippet.channelTitle,
+    title: decodeHtmlEntities(item.snippet.title),
+    channel: decodeHtmlEntities(item.snippet.channelTitle),
     thumbnail: item.snippet.thumbnails?.medium?.url || item.snippet.thumbnails?.default?.url || '',
     publishedAt: item.snippet.publishedAt,
     tag: state.searchSource === 'library' ? 'Library' : 'New',
@@ -458,20 +484,21 @@ function showPlaybackError(songId, errorCode) {
     : videoUnavailable
       ? 'This video may have been removed, made private, or restricted.'
       : 'YouTube could not load this video in the embedded player.';
-  const youtubeUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(songId)}`;
-
   const player = state.youtubePlayer;
   state.youtubePlayer = null;
   player?.destroy();
   $('#karaokePlayerMount').innerHTML = `<div class="karaoke-playback-error" role="alert">
     <span class="karaoke-playback-error-icon"><i data-lucide="circle-alert" aria-hidden="true"></i></span>
-    <h2>This video can't play in KANTA</h2>
+    <h2>This exact video can't play in KANTA</h2>
     <p>${escapeHTML(explanation)}</p>
-    <a href="${youtubeUrl}" target="_blank" rel="noreferrer"><i data-lucide="external-link" aria-hidden="true"></i><span>Open this exact video on YouTube</span></a>
-    <small>No other song was played. (YouTube error ${Number(errorCode) || 'unknown'})</small>
+    <div class="karaoke-playback-error-actions">
+      <button id="chooseAnotherSong" type="button">Back to songs</button>
+    </div>
+    <small>The uploader must allow embedding for this exact video to play here.</small>
   </div>`;
+  $('#chooseAnotherSong').addEventListener('click', () => $('#karaokeDialog').close());
   renderIcons();
-  showToast('This exact video could not play. No alternate song was selected.');
+  showToast('This exact video is not available for playback inside KANTA.');
 
   if (videoUnavailable || embedBlocked) {
     void saveUnplayableVideo(songId, errorCode);
@@ -886,10 +913,124 @@ function loadHomeRecommendations() {
   });
 }
 
+let databaseResetEnabled = false;
+let databaseResetInProgress = false;
+
+function updateDatabaseResetSubmitButton() {
+  const password = $('#databaseResetPassword').value;
+  const confirmation = $('#databaseResetConfirmation').value;
+  $('#confirmDatabaseReset').disabled = !databaseResetEnabled
+    || databaseResetInProgress
+    || !password
+    || confirmation !== 'RESET';
+}
+
+function clearDatabaseResetForm() {
+  $('#databaseResetForm').reset();
+  $('#databaseResetMessage').textContent = '';
+  $('#databaseResetMessage').classList.remove('error');
+  updateDatabaseResetSubmitButton();
+}
+
+async function updateDatabaseResetStatus() {
+  const button = $('#openDatabaseReset');
+  const availability = $('#databaseResetAvailability');
+  button.disabled = true;
+  availability.textContent = 'Checking reset configuration...';
+  try {
+    const response = await fetch('/api/reset-database', {
+      headers: { Accept: 'application/json' },
+    });
+    const status = await response.json();
+    if (!response.ok) {
+      throw new Error(status?.error?.message || `Server returned ${response.status}`);
+    }
+    databaseResetEnabled = status.enabled === true;
+    availability.textContent = databaseResetEnabled
+      ? 'Enabled. The server checks your password before deleting data.'
+      : 'Disabled. Set KANTA_RESET_PASSWORD to your password (8+ bytes) in .env and Vercel, then restart the server.';
+  } catch (error) {
+    console.error('Could not check database reset configuration:', error);
+    databaseResetEnabled = false;
+    availability.textContent = 'Could not verify reset access. Check the server and try again.';
+  } finally {
+    button.disabled = !databaseResetEnabled;
+    updateDatabaseResetSubmitButton();
+  }
+}
+
 function openSettings() {
+  setMobileNavOpen(false);
   $('#settingsDialog').showModal();
   updateApiStatus();
+  updateDatabaseResetStatus();
 }
+
+const mobileNavigationMedia = window.matchMedia('(max-width: 660px)');
+const mobileNavigation = $('#mainNavigation');
+const mobileNavigationToggle = $('#mobileMenuToggle');
+const mobileNavigationClose = $('#mobileDrawerClose');
+const mobileNavigationBackdrop = $('#mobileDrawerBackdrop');
+
+function syncMobileNavigation() {
+  const isMobile = mobileNavigationMedia.matches;
+  mobileNavigation.classList.remove('mobile-drawer-open');
+  mobileNavigation.inert = isMobile;
+  mobileNavigation.setAttribute('aria-hidden', String(isMobile));
+  mobileNavigation.removeAttribute('role');
+  mobileNavigation.removeAttribute('aria-modal');
+  mobileNavigationToggle.setAttribute('aria-expanded', 'false');
+  mobileNavigationToggle.setAttribute('aria-label', 'Open navigation menu');
+  mobileNavigationBackdrop.hidden = true;
+  document.body.classList.remove('mobile-nav-open');
+}
+
+function setMobileNavOpen(open, restoreFocus = false) {
+  const isMobile = mobileNavigationMedia.matches;
+  const isOpen = isMobile && open;
+  mobileNavigation.classList.toggle('mobile-drawer-open', isOpen);
+  mobileNavigation.inert = isMobile && !isOpen;
+  mobileNavigation.setAttribute('aria-hidden', String(isMobile && !isOpen));
+  if (isOpen) {
+    mobileNavigation.setAttribute('role', 'dialog');
+    mobileNavigation.setAttribute('aria-modal', 'true');
+  } else {
+    mobileNavigation.removeAttribute('role');
+    mobileNavigation.removeAttribute('aria-modal');
+  }
+  mobileNavigationToggle.setAttribute('aria-expanded', String(isOpen));
+  mobileNavigationToggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
+  mobileNavigationBackdrop.hidden = !isOpen;
+  document.body.classList.toggle('mobile-nav-open', isOpen);
+  if (isOpen) mobileNavigationClose.focus();
+  else if (restoreFocus && isMobile) mobileNavigationToggle.focus();
+}
+
+syncMobileNavigation();
+mobileNavigationMedia.addEventListener('change', syncMobileNavigation);
+mobileNavigationToggle.addEventListener('click', () => {
+  setMobileNavOpen(mobileNavigationToggle.getAttribute('aria-expanded') !== 'true');
+});
+mobileNavigationClose.addEventListener('click', () => setMobileNavOpen(false, true));
+mobileNavigationBackdrop.addEventListener('click', () => setMobileNavOpen(false, true));
+mobileNavigation.addEventListener('keydown', (event) => {
+  if (event.key !== 'Tab' || mobileNavigationToggle.getAttribute('aria-expanded') !== 'true') return;
+  const focusable = [...mobileNavigation.querySelectorAll('a[href], button:not([disabled])')];
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && mobileNavigationToggle.getAttribute('aria-expanded') === 'true') {
+    setMobileNavOpen(false, true);
+  }
+});
 
 $('#searchForm').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -916,6 +1057,7 @@ document.querySelectorAll('[data-query]').forEach((button) => {
     $('#searchInput').value = button.dataset.query;
     if (button.classList.contains('genre-item')) {
       setActiveGenre(button);
+      setMobileNavOpen(false, true);
     } else {
       setActiveNav('home');
     }
@@ -961,14 +1103,67 @@ $('#checkServer').addEventListener('click', async () => {
   const button = $('#checkServer');
   button.disabled = true;
   try {
-    await updateApiStatus();
+    await Promise.all([updateApiStatus(), updateDatabaseResetStatus()]);
   } finally {
     button.disabled = false;
   }
 });
 
+$('#openDatabaseReset').addEventListener('click', () => {
+  if (!databaseResetEnabled) return;
+  clearDatabaseResetForm();
+  $('#databaseResetDialog').showModal();
+  $('#databaseResetPassword').focus();
+});
+$('#cancelDatabaseReset').addEventListener('click', () => $('#databaseResetDialog').close());
+$('#databaseResetDialog').addEventListener('close', clearDatabaseResetForm);
+$('#databaseResetForm').addEventListener('input', updateDatabaseResetSubmitButton);
+$('#databaseResetForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!databaseResetEnabled || databaseResetInProgress) return;
+  if (!$('#databaseResetForm').reportValidity()) return;
+
+  databaseResetInProgress = true;
+  $('#databaseResetMessage').textContent = '';
+  $('#databaseResetMessage').classList.remove('error');
+  updateDatabaseResetSubmitButton();
+  let resetSucceeded = false;
+  try {
+    const response = await fetch('/api/reset-database', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: $('#databaseResetPassword').value }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result?.error?.message || `Server returned ${response.status}`);
+    }
+    resetSucceeded = true;
+  } catch (error) {
+    console.error('Could not reset KANTA database:', error);
+    $('#databaseResetMessage').textContent = error.message || 'Database reset failed. Try again.';
+    $('#databaseResetMessage').classList.add('error');
+    $('#databaseResetPassword').value = '';
+    $('#databaseResetConfirmation').value = '';
+  } finally {
+    databaseResetInProgress = false;
+    updateDatabaseResetSubmitButton();
+  }
+  if (!resetSucceeded) return;
+
+  $('#databaseResetDialog').close();
+  $('#settingsDialog').close();
+  try {
+    await loadSongLibrary();
+  } catch (error) {
+    console.error('Database reset succeeded, but the song library could not be refreshed:', error);
+  }
+  showToast('KANTA database reset. Browser queue and favorites were kept.');
+});
+
 document.querySelectorAll('.nav-item').forEach((button) => {
   button.addEventListener('click', () => {
+    setMobileNavOpen(false, true);
     setActiveNav(button.dataset.view);
     if (button.dataset.view === 'favorites') {
       showFavorites();

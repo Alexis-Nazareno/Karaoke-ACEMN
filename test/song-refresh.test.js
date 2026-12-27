@@ -10,6 +10,7 @@ const {
   pruneExpiredData,
   saveSongs,
   searchLibrary,
+  updateVideoEmbeddability,
 } = require('../lib/song-cache');
 const { VIDEO_IDS_PER_REQUEST, refreshSongs } = require('../lib/song-refresh');
 
@@ -34,9 +35,35 @@ async function addSong(videoId, lastRefreshed) {
   }], lastRefreshed);
 }
 
-function refreshedVideo(videoId) {
+test('prunes expired search data during scheduled maintenance without a YouTube key', async () => {
+  const now = new Date('2026-12-26T12:00:00.000Z');
+  const expiredAt = new Date(now.getTime() - 31 * DAY_MS).toISOString();
+  await database.execute({
+    sql: 'INSERT INTO searches(normalized_query, searched_at) VALUES (?, ?)',
+    args: ['expired search', expiredAt],
+  });
+  await database.execute({
+    sql: 'INSERT INTO search_results(normalized_query, position, video_id) VALUES (?, ?, ?)',
+    args: ['expired search', 0, 'stale-video'],
+  });
+
+  const result = await refreshSongs({ database, apiKey: '', now });
+
+  assert.deepEqual(result, { status: 'skipped', reason: 'missingApiKey' });
+  assert.equal((await database.execute({
+    sql: 'SELECT normalized_query FROM searches WHERE normalized_query = ?',
+    args: ['expired search'],
+  })).rows.length, 0);
+  assert.equal((await database.execute({
+    sql: 'SELECT video_id FROM search_results WHERE video_id = ?',
+    args: ['stale-video'],
+  })).rows.length, 0);
+});
+
+function refreshedVideo(videoId, embeddable = true) {
   return {
     id: videoId,
+    status: { embeddable },
     snippet: {
       title: `Refreshed title ${videoId}`,
       channelTitle: 'Updated channel',
@@ -65,14 +92,18 @@ test('refreshes overdue songs through videos.list in batches of at most 50', asy
     fetchImpl: async (url) => {
       const requestUrl = new URL(url);
       const ids = requestUrl.searchParams.get('id').split(',');
-      requests.push({ path: requestUrl.pathname, ids });
+      requests.push({
+        path: requestUrl.pathname,
+        ids,
+        part: requestUrl.searchParams.get('part'),
+      });
       return {
         ok: true,
         status: 200,
         json: async () => ({
           items: ids
             .filter((id) => id !== 'missing-video')
-            .map(refreshedVideo),
+            .map((id) => refreshedVideo(id)),
         }),
       };
     },
@@ -81,6 +112,7 @@ test('refreshes overdue songs through videos.list in batches of at most 50', asy
   assert.deepEqual(result, { status: 'completed', refreshed: 53, removed: 1, requests: 2 });
   assert.equal(requests.length, 2);
   assert.ok(requests.every(({ path, ids }) => path.endsWith('/videos') && ids.length <= VIDEO_IDS_PER_REQUEST));
+  assert.ok(requests.every(({ part }) => part === 'snippet,status'));
   assert.deepEqual(requests.map(({ ids }) => ids.length), [50, 4]);
   assert.equal((await searchLibrary(database, 'refreshed title old 00'))[0].video_id, 'old-00');
   assert.equal((await searchLibrary(database, 'original title old 00')).length, 0);
@@ -109,6 +141,42 @@ test('refreshes overdue songs through videos.list in batches of at most 50', asy
     },
   });
   assert.deepEqual(secondRun, { status: 'already-run' });
+});
+
+test('hides videos YouTube reports as non-embeddable and clears the block when restored', async () => {
+  const now = new Date('2026-12-26T12:00:00.000Z');
+  await addSong('blocked-video', new Date(now.getTime() - 26 * DAY_MS));
+
+  const refresh = (at, embeddable) => refreshSongs({
+    database,
+    apiKey: 'test-key',
+    now: at,
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ items: [refreshedVideo('blocked-video', embeddable)] }),
+    }),
+  });
+
+  await refresh(now, false);
+  assert.equal((await searchLibrary(database, 'refreshed title blocked')).length, 0);
+  assert.equal((await database.execute({
+    sql: 'SELECT error_code FROM unplayable_videos WHERE video_id = ?',
+    args: ['blocked-video'],
+  })).rows[0].error_code, 150);
+
+  const nextDay = new Date(now.getTime() + DAY_MS);
+  await database.execute({
+    sql: 'UPDATE songs SET last_refreshed = ? WHERE video_id = ?',
+    args: [new Date(nextDay.getTime() - 26 * DAY_MS).toISOString(), 'blocked-video'],
+  });
+  await refresh(nextDay, true);
+
+  assert.equal((await database.execute({
+    sql: 'SELECT video_id FROM unplayable_videos WHERE video_id = ?',
+    args: ['blocked-video'],
+  })).rows.length, 0);
+  assert.equal((await searchLibrary(database, 'refreshed title blocked'))[0].video_id, 'blocked-video');
 });
 
 test('does not prune old songs except by the explicit 30-day song cleanup', async () => {

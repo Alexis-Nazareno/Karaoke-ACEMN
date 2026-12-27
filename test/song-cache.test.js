@@ -3,6 +3,7 @@ const { afterEach, beforeEach, test } = require('node:test');
 const { createClient } = require('@libsql/client');
 const {
   CACHE_TTL_MS,
+  blockYouTubeUntilQuotaReset,
   getRecentSearch,
   getDatabaseConfig,
   getPacificDateKey,
@@ -651,8 +652,21 @@ test('tracks daily search usage by Pacific date and backfills cached result page
   const usage = await getYouTubeSearchUsage(database, 5, now);
   assert.equal(usage.used, 3);
   assert.equal(usage.remaining, 2);
+  assert.equal(usage.quotaBlocked, false);
   assert.equal(usage.resetsAt, '2026-12-27T08:00:00.000Z');
   assert.equal(usage.trackingScope, 'app');
+});
+
+test('reports when Google quota blocks online search separately from KANTA call usage', async () => {
+  const now = new Date('2026-12-26T12:00:00.000Z');
+  await reserveYouTubeSearchCall(database, 100, now);
+  await blockYouTubeUntilQuotaReset(database, now);
+
+  const usage = await getYouTubeSearchUsage(database, 100, now);
+
+  assert.equal(usage.used, 1);
+  assert.equal(usage.remaining, 0);
+  assert.equal(usage.quotaBlocked, true);
 });
 
 test('atomically stops reserving YouTube search calls at the configured daily limit', async () => {
@@ -681,6 +695,7 @@ test('serves app-tracked YouTube usage from the usage API without exposing crede
   assert.equal(response.statusCode, 200);
   assert.equal(payload.limit, 40);
   assert.equal(payload.remaining, 40);
+  assert.equal(payload.quotaBlocked, false);
   assert.equal(payload.trackingScope, 'app');
   assert.equal(Object.hasOwn(payload, 'token'), false);
 });
